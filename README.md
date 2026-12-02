@@ -46,7 +46,7 @@ mp0: /mnt/pve/movie,mp=/movie
 mp1: /mnt/pve/music,mp=/music
 mp2: /mnt/pve/anime,mp=/anime
 mp3: /mnt/pve/serie,mp=/serie
-nameserver: 192.168.1.3
+nameserver: 192.168.20.1
 net0: name=eth0,bridge=vmbr20,gw=192.168.20.1,hwaddr=BC:24:11:2C:BF:A3,ip=192.168.20.202/24,type=veth
 onboot: 1
 ostype: ubuntu
@@ -90,7 +90,7 @@ mp0: /mnt/pve/movie,mp=/movie
 mp1: /mnt/pve/music,mp=/music
 mp2: /mnt/pve/anime,mp=/anime
 mp3: /mnt/pve/serie,mp=/serie
-nameserver: 192.168.1.3
+nameserver: 192.168.20.1
 net0: name=eth0,bridge=vmbr20,gw=192.168.20.1,hwaddr=BC:24:11:E7:9C:CC,ip=192.168.20.203/24,type=veth
 onboot: 1
 ostype: ubuntu
