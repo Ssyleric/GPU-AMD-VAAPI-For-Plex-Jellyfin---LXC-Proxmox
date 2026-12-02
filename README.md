@@ -1,38 +1,38 @@
-# GPU AMD (VAAPI) pour Plex & Jellyfin en LXC Proxmox
+# AMD GPU (VAAPI) for Plex & Jellyfin in Proxmox LXC
 
-Ce document décrit la configuration de la RX 6700 XT pour **Plex** (CT `20232400`) et **Jellyfin** (CT `20308096`) sous **Proxmox VE 8**, en conteneurs LXC **unprivileged**, avec transcodage matériel **VAAPI**.
+This document describes the configuration of the RX 6700 XT for **Plex** (CT `20232400`) and **Jellyfin** (CT `20308096`) under **Proxmox VE 8**, in **unprivileged** LXC containers, with **VAAPI** hardware transcoding.
 
 ---
 
-## 1. Contexte
+## 1. Context
 
-- **Host Proxmox**
+- **Proxmox host**
 
-  - Kernel : `6.8.12-16-pve`
-  - GPU : **AMD Radeon RX 6700 XT (Navi 22)**, driver `amdgpu`
-  - Devices exposés sur le host :
+  - Kernel: `6.8.12-16-pve`
+  - GPU: **AMD Radeon RX 6700 XT (Navi 22)**, `amdgpu` driver
+  - Devices exposed on the host:
     ```bash
     ls -l /dev/dri
-    # card0      -> GPU AMD
-    # renderD128 -> node de rendu (VAAPI, ROCm, etc.)
+    # card0 -> AMD GPU
+    # renderD128 -> render node (VAAPI, ROCm, etc.)
     ```
-- **Conteneurs concernés**
+- **Containers concerned**
 
-  - Plex : CT **`20232400`**, hostname `plex`
-  - Jellyfin : CT **`20308096`**, hostname `jellyfin`
-  - Les deux sont des LXC **unprivileged** créés via les **community-scripts** (Helper-Scripts).
+  - Plex: CT **`20232400`**, hostname `plex`
+  - Jellyfin: CT **`20308096`**, hostname `jellyfin`
+  - Both are **unprivileged** LXCs created through the **community-scripts** (Helper-Scripts).
 
-Objectif :
+Objective:
 
-> Donner accès au GPU via **/dev/dri** dans les deux LXC et activer le transcodage matériel VAAPI dans Plex & Jellyfin.
+> Give access to the GPU through **/dev/dri** in the two LXCs and enable the VAAPI hardware transcoding in Plex & Jellyfin.
 
 ---
 
-## 2. Configuration LXC côté Proxmox
+## 2. LXC configuration on the Proxmox side
 
-### 2.1 Plex (CT 20232400) – `/etc/pve/lxc/20232400.conf`
+### 2.1 Plex (CT 20232400): `/etc/pve/lxc/20232400.conf`
 
-Configuration **finale** (partie importante) :
+**Final** configuration (important part):
 
 ```ini
 # Plex LXC (Helper-Scripts)
@@ -56,16 +56,16 @@ startup: order=4
 swap: 2048
 tags: community-script;linux;lxc;marechal;media;server;share;ssh;webserver
 
-# 🔹 Accès au GPU via /dev/dri
+# 🔹 Access to the GPU through /dev/dri
 lxc.cgroup2.devices.allow: c 226:* rwm
 lxc.mount.entry: /dev/dri dev/dri none bind,optional,create=dir
 ```
 
-> ⚠️ Important :
-> **AUCUNE** ligne `dev0:` ou `dev1:` ne doit être présente.
-> Le **bind-mount complet de `/dev/dri`** via `lxc.mount.entry` + la règle `c 226:*` suffisent.
+> ⚠️ Important:
+> **NO** `dev0:` or `dev1:` line must be present.
+> The **complete bind-mount of `/dev/dri`** through `lxc.mount.entry` + the `c 226:*` rule are enough.
 
-Après modification :
+After modification:
 
 ```bash
 pct stop 20232400
@@ -74,9 +74,9 @@ pct start 20232400
 
 ---
 
-### 2.2 Jellyfin (CT 20308096) – `/etc/pve/lxc/20308096.conf`
+### 2.2 Jellyfin (CT 20308096): `/etc/pve/lxc/20308096.conf`
 
-Configuration **finale** (partie importante) :
+**Final** configuration (important part):
 
 ```ini
 # Jellyfin LXC (Helper-Scripts)
@@ -100,12 +100,12 @@ startup: order=5
 swap: 2048
 tags: community-script;linux;lxc;marechal;media;server;share;ssh;webserver
 
-# 🔹 Accès au GPU via /dev/dri
+# 🔹 Access to the GPU through /dev/dri
 lxc.cgroup2.devices.allow: c 226:* rwm
 lxc.mount.entry: /dev/dri dev/dri none bind,optional,create=dir
 ```
 
-Redémarrer :
+Restart:
 
 ```bash
 pct stop 20308096
@@ -114,35 +114,35 @@ pct start 20308096
 
 ---
 
-## 3. Vérifications dans les conteneurs
+## 3. Checks in the containers
 
-### 3.1 Plex – devices GPU visibles dans le LXC
+### 3.1 Plex: GPU devices visible in the LXC
 
-Sur le **host** :
+On the **host**:
 
 ```bash
 pct stop 20232400
 pct start 20232400
 pct console 20232400
-# (Ctrl+a q pour quitter la console)
+# (Ctrl+a q to quit the console)
 ```
 
-Dans le conteneur Plex :
+In the Plex container:
 
 ```bash
 ls -l /dev/dri
 ```
 
-On doit voir quelque chose comme :
+We should see something like:
 
 ```text
 crw-rw---- 1 root video  226,   0 ... card0
 crw-rw---- 1 root render 226, 128 ... renderD128
 ```
 
-### 3.2 Jellyfin – devices GPU visibles
+### 3.2 Jellyfin: visible GPU devices
 
-Sur le host :
+On the host:
 
 ```bash
 pct stop 20308096
@@ -150,45 +150,45 @@ pct start 20308096
 pct console 20308096
 ```
 
-Dans le conteneur Jellyfin :
+In the Jellyfin container:
 
 ```bash
 ls -l /dev/dri
 ```
 
-Sortie attendue similaire avec `card0` et `renderD128`.
+Similar expected output with `card0` and `renderD128`.
 
 ---
 
-## 4. Groupes `video` / `render` pour Plex & Jellyfin
+## 4. `video` / `render` groups for Plex & Jellyfin
 
-Les applications doivent tourner avec un utilisateur membre des groupes `video` et `render`.
+The applications must run with a user member of the `video` and `render` groups.
 
 ### 4.1 Plex
 
-Dans le conteneur Plex :
+In the Plex container:
 
 ```bash
 grep -w 'video\|render' /etc/group
 ```
 
-Tu avais :
+You had:
 
 ```text
 video:x:44:plex
 render:x:118:
 ```
 
-On ajoute donc `plex` dans `render` :
+We therefore add `plex` in `render`:
 
 ```bash
 usermod -aG video,render plex
 id plex
 ```
 
-Vérifier que la sortie contient bien `video` et `render`.
+Check that the output indeed contains `video` and `render`.
 
-Redémarrer Plex :
+Restart Plex:
 
 ```bash
 systemctl restart plexmediaserver 2>/dev/null || systemctl restart plex 2>/dev/null
@@ -198,21 +198,21 @@ systemctl restart plexmediaserver 2>/dev/null || systemctl restart plex 2>/dev/n
 
 ### 4.2 Jellyfin
 
-Dans le conteneur Jellyfin :
+In the Jellyfin container:
 
 ```bash
 grep -w 'video\|render' /etc/group
 ```
 
-Tu avais :
+You had:
 
 ```text
 video:x:44:jellyfin
 render:x:104:jellyfin
 ```
 
-Donc `jellyfin` est déjà dans les bons groupes.
-Au besoin :
+So `jellyfin` is already in the right groups.
+If needed:
 
 ```bash
 usermod -aG video,render jellyfin
@@ -222,11 +222,11 @@ systemctl restart jellyfin
 
 ---
 
-## 5. Validation VAAPI avec `vainfo`
+## 5. VAAPI validation with `vainfo`
 
-Tu peux tester rapidement le support VAAPI dans un des conteneurs (Plex ou Jellyfin).
+You can quickly test the VAAPI support in one of the containers (Plex or Jellyfin).
 
-Installation (exemple Plex, Ubuntu 22.04) :
+Installation (Plex example, Ubuntu 22.04):
 
 ```bash
 apt update
@@ -234,7 +234,7 @@ apt install -y vainfo mesa-va-drivers
 vainfo
 ```
 
-Exemple de sortie (résumé) :
+Example of output (summary):
 
 ```text
 libva info: VA-API version 1.14.0
@@ -251,72 +251,72 @@ VAProfileHEVCMain10             : VAEntrypointEncSlice
 ...
 ```
 
-Les lignes `VAProfile...` / `VAEntrypointEncSlice` confirment que l’encodage matériel est disponible.
+The lines `VAProfile...` / `VAEntrypointEncSlice` confirm that the hardware encoding is available.
 
 ---
 
-## 6. Configuration dans Plex
+## 6. Configuration in Plex
 
-Dans l’interface web Plex :
+In the Plex web interface:
 
-1. Aller dans :**Settings → Server → Transcoder**
-2. Activer :
+1. Go to: **Settings → Server → Transcoder**
+2. Enable:
    - ✅ **Use hardware acceleration when available**
-3. Garder le mode **automatique / VAAPI** (Plex utilisera `/dev/dri`).
+3. Keep the **automatic / VAAPI** mode (Plex will use `/dev/dri`).
 
-Pour forcer un transcodage :
+To force a transcoding:
 
-- Lire un film 4K (ou au moins 1080p)
-- Sur le client, réduire la qualité (ex. 720p 4 Mbps) pour obliger le transcodage.
+- Play a 4K movie (or at least 1080p)
+- On the client, reduce the quality (e.g. 720p 4 Mbps) to force the transcoding.
 
-Optionnel : vérifier dans les stats de lecture Plex que le codec porte la mention “(hw)” ou que le transcode utilise VAAPI.
+Optional: check in the Plex playback stats that the codec shows the mention "(hw)" or that the transcode uses VAAPI.
 
 ---
 
-## 7. Configuration dans Jellyfin
+## 7. Configuration in Jellyfin
 
-Dans l’interface Jellyfin :
+In the Jellyfin interface:
 
-1. Aller dans :**Dashboard → Playback → Transcoding**
-2. Section **Hardware acceleration** :
-   - Choisir **VAAPI**
-   - Device : `/dev/dri/renderD128` (ou laisser Automatic si Jellyfin le détecte)
-3. Cocher :
+1. Go to: **Dashboard → Playback → Transcoding**
+2. **Hardware acceleration** section:
+   - Choose **VAAPI**
+   - Device: `/dev/dri/renderD128` (or leave Automatic if Jellyfin detects it)
+3. Check:
    - Hardware decoding
    - Hardware encoding (si proposé)
-4. Sauvegarder.
+4. Save.
 
-Pour tester :
+To test:
 
-- Lire une vidéo 4K ou 1080p haute qualité.
-- Baisser la résolution / le bitrate côté client pour forcer le transcodage.
-- Vérifier dans **Dashboard → Active sessions** que le codec utilise VAAPI.
+- Play a 4K or high-quality 1080p video.
+- Lower the resolution / the bitrate on the client side to force the transcoding.
+- Check in **Dashboard → Active sessions** that the codec uses VAAPI.
 
 ---
 
-## 8. Stress-test GPU 4K avec `ffmpeg`
+## 8. GPU 4K stress-test with `ffmpeg`
 
-Pour mettre **la RX 6700 XT dans le rouge**, on peut utiliser un fichier 4K de test dans le LXC Plex (ou Jellyfin) et transcoder via VAAPI.
+To **push the RX 6700 XT into the red**, you can use a 4K test file in the Plex (or Jellyfin) LXC and transcode through VAAPI.
 
-### 8.1 Exemple de fichier 4K de test (dans Plex)
+### 8.1 Example of 4K test file (in Plex)
 
-Dans le conteneur Plex :
+In the Plex container:
 
 ```bash
 cd /movie
 mkdir -p test4k
 cd test4k
 
-# Exemple : fichier 4K téléchargé manuellement (démo 4K, film de test, etc.)
+# Example: 4K file downloaded manually (4K demo, test movie, etc.)
 # wget "https://.../mon_fichier_4k.mp4" -O 4k-test.mp4
 ```
 
-> Remplacer l’URL par un fichier 4K réel (film de test, démo 4K, etc.)
-> L’important : résolution 3840x2160 et bitrate élevé pour bien charger le GPU.
+> Replace the URL with a real 4K file (test movie, 4K demo, etc.)
+> The important point: resolution 3840x2160 and high bitrate to properly load the GPU.
 
-### 8.2 Transcodage 4K → H.264 via VAAPI
+### 8.2 Transcoding 4K → H.264 through VAAPI
 
-Toujours dans Plex LXC, dans `/movie/test4k` :
+Still in the Plex LXC, in `/movie/test4k`:
 
 ```bash
 ffmpeg -hwaccel vaapi -vaapi_device /dev/dri/renderD128 \
@@ -326,22 +326,22 @@ ffmpeg -hwaccel vaapi -vaapi_device /dev/dri/renderD128 \
   -f null -
 ```
 
-Explications :
+Explanations:
 
-- `-hwaccel vaapi -vaapi_device /dev/dri/renderD128` : décodage matériel via VAAPI.
-- `format=nv12,hwupload` : format adapté au pipeline VAAPI.
-- `-c:v h264_vaapi` : encodage H.264 sur le GPU.
-- `-f null -` : la sortie vidéo n’est pas écrite sur disque (pure charge GPU).
+- `-hwaccel vaapi -vaapi_device /dev/dri/renderD128`: hardware decoding through VAAPI.
+- `format=nv12,hwupload`: format suited to the VAAPI pipeline.
+- `-c:v h264_vaapi`: H.264 encoding on the GPU.
+- `-f null -`: the video output is not written to disk (pure GPU load).
 
-Tu peux lancer **plusieurs ffmpeg en parallèle** (deux shells) pour encore plus de charge.
+You can run **several ffmpeg in parallel** (two shells) for even more load.
 
 ---
 
-## 9. Supervision de la charge GPU sur le host
+## 9. Monitoring of the GPU load on the host
 
-Sur le **host Proxmox**, pendant un transcodage (Plex, Jellyfin ou ffmpeg), tu peux surveiller la charge de la RX 6700 XT.
+On the **Proxmox host**, during a transcoding (Plex, Jellyfin or ffmpeg), you can monitor the load of the RX 6700 XT.
 
-Installation de `radeontop` (si pas déjà fait) :
+Installation of `radeontop` (if not already done):
 
 ```bash
 apt update
@@ -349,30 +349,30 @@ apt install -y radeontop
 radeontop
 ```
 
-Sinon, méthode texte simple (selon ce que le noyau expose) :
+Otherwise, simple text method (depending on what the kernel exposes):
 
 ```bash
 watch -n1 "cat /sys/kernel/debug/dri/0/amdgpu_pm_info | egrep 'GPU load|GPU freq|Memory freq' || echo 'no debug info'"
 ```
 
-Tu devrais voir la charge GPU augmenter dès que :
+You should see the GPU load increase as soon as:
 
-- un transcodage Plex est en cours,
-- un transcodage Jellyfin est en cours,
-- ou un `ffmpeg` VAAPI tourne dans un LXC.
+- a Plex transcoding is running,
+- a Jellyfin transcoding is running,
+- or a VAAPI `ffmpeg` is running in an LXC.
 
 ---
 
-## 10. Résumé rapide
+## 10. Quick summary
 
-- Le **GPU AMD** est exposé dans les LXC via :
+- The **AMD GPU** is exposed in the LXCs through:
   - `lxc.cgroup2.devices.allow: c 226:* rwm`
   - `lxc.mount.entry: /dev/dri dev/dri none bind,optional,create=dir`
-- Aucun `dev0:` / `dev1:` dans les confs LXC : pas besoin, et ça casse `autodev`.
-- Les utilisateurs `plex` et `jellyfin` sont dans les groupes :
+- No `dev0:` / `dev1:` in the LXC confs: not needed, and it breaks `autodev`.
+- The users `plex` and `jellyfin` are in the groups:
   - `video`
   - `render`
-- Plex & Jellyfin sont configurés en **VAAPI**.
-- Les tests 4K + `ffmpeg` permettent de confirmer que la RX 6700 XT est bien utilisée.
+- Plex & Jellyfin are configured in **VAAPI**.
+- The 4K tests + `ffmpeg` confirm that the RX 6700 XT is indeed used.
 
-Ce README est la référence pour la configuration GPU/VAAPI de Plex & Jellyfin sur ce cluster Proxmox.
+This README is the reference for the GPU/VAAPI configuration of Plex & Jellyfin on this Proxmox cluster.
